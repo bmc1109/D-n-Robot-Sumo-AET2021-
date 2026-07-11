@@ -1,0 +1,167 @@
+// ==== Định nghĩa chân ====
+const int IN1 = 8, IN2 = 9, IN3 = 10, IN4 = 11;
+const int ENA = 5, ENB = 6;
+
+const int TRIG_PIN = 2;
+const int ECHO_PIN = 3;
+
+const int LINE_LEFT  = 4;
+const int LINE_RIGHT = 7;
+
+const int START_BTN  = 12;
+
+// ==== Thông số hoạt động ====
+const int SPEED_ATTACK = 255;   // tốc độ khi lao vào đối thủ
+const int SPEED_SEARCH = 180;   // tốc độ khi xoay tìm đối thủ
+const int SPEED_AVOID  = 200;   // tốc độ khi né biên
+
+const int DETECT_DISTANCE = 40; // cm - khoảng cách coi là "thấy đối thủ"
+const unsigned long START_DELAY = 5000; // 5 giây theo luật thi đấu
+
+// LM393: giá trị đọc về khi ở trên vạch trắng (biên).
+// Thường DO = LOW khi gặp vạch trắng (tùy module, đảo lại nếu ngược).
+const int LINE_DETECTED = LOW;
+
+void setup() {
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+  pinMode(ENA, OUTPUT);
+  pinMode(ENB, OUTPUT);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  pinMode(LINE_LEFT, INPUT);
+  pinMode(LINE_RIGHT, INPUT);
+
+  pinMode(START_BTN, INPUT_PULLUP);
+
+  Serial.begin(9600);
+
+  stopMotors();
+
+  waitForStart();
+}
+
+void loop() {
+  // 1. Ưu tiên cao nhất: kiểm tra biên sân trước
+  bool leftOnLine  = (digitalRead(LINE_LEFT)  == LINE_DETECTED);
+  bool rightOnLine = (digitalRead(LINE_RIGHT) == LINE_DETECTED);
+
+  if (leftOnLine || rightOnLine) {
+    avoidLine(leftOnLine, rightOnLine);
+    return;
+  }
+
+  // 2. Đo khoảng cách tới đối thủ
+  long distance = readDistanceCM();
+
+  if (distance > 0 && distance <= DETECT_DISTANCE) {
+    // Thấy đối thủ -> lao thẳng tới
+    moveForward(SPEED_ATTACK);
+  } else {
+    // Không thấy -> xoay vòng tìm
+    searchTurn();
+  }
+}
+
+// ================== HÀM KHỞI ĐỘNG ==================
+void waitForStart() {
+  Serial.println("Nhan nut de bat dau...");
+
+  // Chờ nhấn nút (nút nối GND khi nhấn, dùng PULLUP nên mức LOW là đã nhấn)
+  while (digitalRead(START_BTN) == HIGH) {
+    // chờ, chưa làm gì cả
+  }
+
+  Serial.println("Da nhan nut. Cho 5 giay truoc khi di chuyen...");
+
+  // Trễ 5 giây theo luật thi đấu, robot đứng yên hoàn toàn trong lúc này
+  unsigned long startTime = millis();
+  while (millis() - startTime < START_DELAY) {
+    stopMotors(); // đảm bảo động cơ không quay trong lúc chờ
+  }
+
+  Serial.println("Bat dau di chuyen!");
+}
+
+// ================== ĐIỀU KHIỂN ĐỘNG CƠ ==================
+void moveForward(int speed) {
+  digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW);
+  digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW);
+  analogWrite(ENA, speed);
+  analogWrite(ENB, speed);
+}
+
+void moveBackward(int speed) {
+  digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH);
+  digitalWrite(IN3, LOW); digitalWrite(IN4, HIGH);
+  analogWrite(ENA, speed);
+  analogWrite(ENB, speed);
+}
+
+void turnLeft(int speed) {
+  digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH);
+  digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW);
+  analogWrite(ENA, speed);
+  analogWrite(ENB, speed);
+}
+
+void turnRight(int speed) {
+  digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW); digitalWrite(IN4, HIGH);
+  analogWrite(ENA, speed);
+  analogWrite(ENB, speed);
+}
+
+void stopMotors() {
+  digitalWrite(IN1, LOW); digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW); digitalWrite(IN4, LOW);
+  analogWrite(ENA, 0);
+  analogWrite(ENB, 0);
+}
+
+// ================== LOGIC NÉ BIÊN ==================
+void avoidLine(bool leftOnLine, bool rightOnLine) {
+  // Lùi lại trước, sau đó xoay ra khỏi vạch trắng
+  moveBackward(SPEED_AVOID);
+  delay(300);
+
+  if (leftOnLine && !rightOnLine) {
+    // Cảm biến trái gặp vạch -> xoay phải để tránh
+    turnRight(SPEED_AVOID);
+  } else if (rightOnLine && !leftOnLine) {
+    // Cảm biến phải gặp vạch -> xoay trái để tránh
+    turnLeft(SPEED_AVOID);
+  } else {
+    // Cả 2 cùng gặp vạch (hiếm) -> xoay 180 độ
+    turnRight(SPEED_AVOID);
+    delay(400);
+  }
+  delay(300);
+  stopMotors();
+}
+
+// ================== LOGIC TÌM ĐỐI THỦ ==================
+void searchTurn() {
+  turnRight(SPEED_SEARCH);
+}
+
+// ================== ĐỌC KHOẢNG CÁCH HY-SRF05 ==================
+long readDistanceCM() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  // pulseIn có timeout 30ms tránh treo chương trình nếu không đọc được
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+
+  if (duration == 0) return -1; // không đo được
+
+  long distance = duration * 0.034 / 2; // quy đổi ra cm
+  return distance;
+}
