@@ -1,0 +1,184 @@
+int duongkinh=20; //điền chiều dài đường kính vào đây, đơn vị cm
+int motora=8;
+int motorb=11;
+int motorc=10;
+int motord=9;
+int motora_speed= 5;
+int motorb_speed= 3;
+int cambiendat=12;
+int trig=6;
+int echo=7;
+bool trangthai=true;
+
+void setup() {
+  pinMode(motora, OUTPUT);
+  pinMode(motorb, OUTPUT);
+  pinMode(motorc, OUTPUT);
+  pinMode(motord, OUTPUT);
+  pinMode(cambiendat, INPUT);
+  pinMode(trig, OUTPUT);
+  pinMode(echo,INPUT);
+  digitalWrite(motora,LOW);
+  digitalWrite(motorb,LOW);
+  digitalWrite(motorc,LOW);
+  digitalWrite(motord,LOW);
+  digitalWrite(trig, LOW);
+  Serial.begin(9600);
+}
+
+void tien() {
+  digitalWrite(motora,HIGH);
+  digitalWrite(motorb,LOW);
+  digitalWrite(motorc,HIGH);
+  digitalWrite(motord,LOW);
+}
+
+void stop() {
+  digitalWrite(motora,LOW);
+  digitalWrite(motorb,LOW);
+  digitalWrite(motorc,LOW);
+  digitalWrite(motord,LOW);
+}
+
+void lui() {
+  digitalWrite(motora,LOW);
+  digitalWrite(motorb,HIGH);
+  digitalWrite(motorc,LOW);
+  digitalWrite(motord,HIGH);
+}
+void trai(){
+  digitalWrite(motora,LOW);
+  digitalWrite(motorb,HIGH);
+  digitalWrite(motorc,HIGH);
+  digitalWrite(motord,LOW);
+}
+void phai(){
+  digitalWrite(motora,HIGH);
+  digitalWrite(motorb,LOW);
+  digitalWrite(motorc,LOW);
+  digitalWrite(motord,HIGH);
+}
+bool ground(){
+  if (digitalRead(cambiendat)==0){
+    return false;
+  }
+  else{
+    return true;
+  }
+}
+void speed(int giatri){
+  analogWrite(motora_speed,giatri+20);
+  analogWrite(motorb_speed,giatri-20);
+}
+void avoid(){
+  speed(190);
+  lui();
+  delay(900);
+  stop();
+  delay(100);
+  trai();
+  delay(400);
+  stop();
+}
+int khoangcach(){
+  long long tg_phanxa;
+  int khoangcach;
+  digitalWrite(trig, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trig,HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trig,LOW);
+  tg_phanxa=pulseIn(echo,HIGH);
+  khoangcach= int(tg_phanxa/2/29.42);
+  return khoangcach;
+}
+
+void attack(){
+  int khoangcachbandau=1;
+  int khoangcachhientai=0;
+  while(khoangcachbandau>khoangcachhientai and ground()){
+    khoangcachbandau=khoangcach();
+    speed(205);
+    tien();
+    delay(50);
+    khoangcachhientai=khoangcach();
+  }
+  stop();
+  if(ground()==false){
+    avoid();
+  }
+}
+void tiengiay(int giatri) {
+    speed(190);
+    tien();
+    unsigned long startTime = millis();
+
+    while (millis() - startTime < giatri) {
+        if (!ground()) {
+            stop();
+            avoid();
+        }
+    }
+
+    stop();
+}
+bool find() {
+    unsigned long startTime = millis();
+
+    speed(120);
+
+    while (millis() - startTime < 5000) {
+        unsigned long t = millis();
+        trai();
+
+        while (millis() - t < 700) {
+
+            if (khoangcach() < duongkinh) {
+                stop();
+                return true;
+            }
+
+            if (!ground()) {
+                stop();
+                avoid();
+                return false;
+            }
+        }
+
+        t = millis();
+        phai();
+
+        while (millis() - t < 700) {
+
+            if (khoangcach() < duongkinh) {
+                stop();
+                return true;
+            }
+
+            if (!ground()) {
+                stop();
+                avoid();
+                return false;
+            }
+        }
+    }
+
+    stop();
+    return false;
+}
+
+  
+
+void loop() {
+  speed(205);
+  if( trangthai==true){
+    tiengiay(500);
+    trangthai=false;
+  }
+  if(find()){
+    attack();
+  }
+  else{
+    tiengiay(500);
+  }
+}
